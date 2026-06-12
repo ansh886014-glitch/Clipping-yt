@@ -5,8 +5,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings
+from pydantic import BaseModel, Field, field_validator
+
+try:
+    from pydantic_settings import BaseSettings
+except ImportError:
+    # Fallback for restricted environments where pydantic-settings cannot be installed.
+    BaseSettings = BaseModel
 
 
 class Settings(BaseSettings):

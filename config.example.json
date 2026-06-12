@@ -1,0 +1,30 @@
+{
+  "anthropic_api_key": "",
+  "ai_provider": "nvidia",
+  "nvidia_api_key": "",
+  "nvidia_base_url": "https://integrate.api.nvidia.com/v1",
+  "nvidia_llm_model": "deepseek-ai/deepseek-v4-pro",
+  "nvidia_vision_model": "google/gemma-4-31b-it",
+  "youtube_oauth_client_secret": "client_secret.json",
+  "max_clips_per_video": 5,
+  "clip_duration_range": [20, 60],
+  "auto_upload": false,
+  "privacy_status": "private",
+  "download_dir": "downloads",
+  "output_dir": "clips",
+  "database_path": "data/clipper.sqlite3",
+  "database_url": "",
+  "frontend_origin": "http://127.0.0.1:3000",
+  "whisper_model": "base",
+  "mock_ai_when_unconfigured": true,
+  "caption_style": {
+    "fontsize": 60,
+    "color": "white",
+    "stroke_color": "black",
+    "stroke_width": 3
+  },
+  "output_resolution": {
+    "width": 1080,
+    "height": 1920
+  }
+}

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Shorts Clipper</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⚡</span>
+        <span>AI Shorts Clipper</span>
+      </div>
+
+      <button class="create-button" type="button" onclick="document.querySelector('#urlInput').focus()">
+        <span aria-hidden="true">↥</span>
+        Create New
+      </button>
+
+      <div class="nav-section">
+        <span class="nav-label">Main</span>
+        <nav class="nav-list">
+          <a class="nav-item active" href="#dashboard"><span class="nav-icon">◆</span>Dashboard</a>
+          <a class="nav-item" href="#projects"><span class="nav-icon">▱</span>Projects</a>
+          <a class="nav-item" href="#clipper"><span class="nav-icon">✦</span>AI Clipper</a>
+          <a class="nav-item" href="#uploads"><span class="nav-icon">⇧</span>Uploads</a>
+          <a class="nav-item" href="#templates"><span class="nav-icon">▦</span>Templates</a>
+          <a class="nav-item" href="#analytics"><span class="nav-icon">▥</span>Analytics</a>
+        </nav>
+      </div>
+
+      <div class="nav-section">
+        <span class="nav-label">Tools</span>
+        <nav class="nav-list">
+          <a class="nav-item" href="#captions"><span class="nav-icon">▣</span>Auto Captions</a>
+          <a class="nav-item" href="#voiceover"><span class="nav-icon">♬</span>AI Voiceover</a>
+          <a class="nav-item" href="#assets"><span class="nav-icon">▧</span>Stock Assets</a>
+          <a class="nav-item" href="#brand"><span class="nav-icon">◇</span>Brand Kit</a>
+        </nav>
+      </div>
+
+      <div class="storage-card">
+        <span>Storage Usage</span>
+        <div class="storage-bar"><span></span></div>
+        <div class="storage-meta"><strong>342 GB / 1 TB</strong><em>34%</em></div>
+      </div>
+
+      <div class="upgrade-card">
+        <span class="crown" aria-hidden="true">♛</span>
+        <strong>Unlock Pro</strong>
+        <p>Get unlimited AI clips, 4K exports and scheduled uploads.</p>
+        <button type="button">Upgrade Plan</button>
+      </div>
+    </aside>
+
+    <main class="workspace" id="dashboard">
+      <header class="topbar">
+        <div class="project-select">
+          <span>Project</span>
+          <strong id="currentProject">City in Rain - Cinematic Vlog</strong>
+        </div>
+        <div class="top-actions">
+          <span class="pro-pill">✦ Pro Plan</span>
+          <span class="credits">◉ 12,540 Credits</span>
+          <button class="icon-button" type="button" aria-label="Notifications">◌</button>
+          <div class="avatar" aria-label="Profile">A</div>
+        </div>
+      </header>
+
+      <div class="layout-grid">
+        <section class="main-column">
+          <section class="overview panel">
+            <div class="overview-head">
+              <div>
+                <h1>Project Overview</h1>
+                <p>Turn long videos into viral shorts with AI</p>
+              </div>
+              <div class="metrics">
+                <div class="metric-card">
+                  <span>Total Clips</span>
+                  <strong id="metricClips">48</strong>
+                  <em>+12%</em>
+                </div>
+                <div class="metric-card">
+                  <span>Viral Score Avg.</span>
+                  <strong id="metricScore">87</strong>
+                  <em>+8%</em>
+                </div>
+                <div class="metric-card">
+                  <span>Views Generated</span>
+                  <strong>2.4M</strong>
+                  <em>+24%</em>
+                </div>
+                <div class="metric-card">
+                  <span>Time Saved</span>
+                  <strong>186h</strong>
+                  <em>+31%</em>
+                </div>
+              </div>
+            </div>
+
+            <div class="source-grid">
+              <div class="video-card">
+                <div class="source-badge">◉ Source Video</div>
+                <div class="rain-scene" aria-hidden="true">
+                  <span class="street-light light-a"></span>
+                  <span class="street-light light-b"></span>
+                  <span class="bus"></span>
+                  <span class="shelter"></span>
+                  <span class="person"></span>
+                </div>
+                <div class="player-controls">
+                  <span class="play">▶</span>
+                  <div class="progress"><span></span></div>
+                  <time>00:54 / 01:16</time>
+                  <span>1.0x</span>
+                  <span>▣</span>
+                </div>
+              </div>
+
+              <div class="source-details">
+                <h2 id="sourceTitle">City in Rain - Cinematic Vlog</h2>
+                <a href="#" id="sourceUrl">youtu.be/cityinrainvlog</a>
+                <dl>
+                  <div><dt>Duration</dt><dd id="detailDuration">18:42</dd></div>
+                  <div><dt>Resolution</dt><dd>1920 x 1080</dd></div>
+                  <div><dt>FPS</dt><dd>24</dd></div>
+                  <div><dt>Uploaded</dt><dd id="detailUploaded">May 15, 2024 10:30 AM</dd></div>
+                  <div><dt>Status</dt><dd><span id="sourceStatus" class="status-tag good">Completed</span></dd></div>
+                </dl>
+                <form id="processForm" class="url-form">
+                  <label for="urlInput">YouTube source URL</label>
+                  <div class="url-row">
+                    <input id="urlInput" name="url" type="url" placeholder="https://www.youtube.com/watch?v=..." required>
+                    <button type="submit">✦ Create Shorts</button>
+                  </div>
+                  <label class="consent-row">
+                    <input id="rightsInput" type="checkbox" required>
+                    <span>I own, license, or have permission to clip this source.</span>
+                  </label>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <section class="pipeline panel" aria-label="AI processing pipeline">
+            <div class="section-title">
+              <h2>AI Processing Pipeline</h2>
+              <span id="selectedStatus" class="status-tag">Ready</span>
+            </div>
+            <div class="stage-line">
+              <div class="stage" data-stage="downloading"><span>⇩</span><strong>1. Download Video</strong><em>Waiting</em></div>
+              <div class="stage" data-stage="transcribing"><span>≋</span><strong>2. Transcribe Audio</strong><em>Waiting</em></div>
+              <div class="stage" data-stage="analyzing"><span>☷</span><strong>3. Analyze Content</strong><em>Waiting</em></div>
+              <div class="stage" data-stage="rendering"><span>ϟ</span><strong>4. Detect Highlights</strong><em>Waiting</em></div>
+              <div class="stage" data-stage="completed"><span>✂</span><strong>5. Generate Shorts</strong><em>Waiting</em></div>
+              <div class="stage" data-stage="uploading"><span>⇧</span><strong>6. Upload & Publish</strong><em>{{ "Enabled" if auto_upload else "Manual" }}</em></div>
+            </div>
+          </section>
+
+          <section class="moments panel">
+            <div class="section-title">
+              <div class="title-row">
+                <h2>AI Detected Viral Moments</h2>
+                <span class="mini-pill">ⓘ How it works?</span>
+              </div>
+              <div class="legend">
+                <span><i class="energy"></i>High Energy</span>
+                <span><i class="hook"></i>Hook</span>
+                <span><i class="peak"></i>Emotional Peak</span>
+              </div>
+            </div>
+            <div class="wave-timeline" aria-hidden="true">
+              <div class="bars" id="waveBars"></div>
+              <span class="marker m1">1</span>
+              <span class="marker m2">2</span>
+              <span class="marker m3">3</span>
+              <span class="marker m4">4</span>
+              <span class="marker m5">5</span>
+              <div class="time-row">
+                <span>00:00</span><span>02:00</span><span>04:00</span><span>06:00</span><span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span><span>18:42</span>
+              </div>
+            </div>
+            <div id="jobList" class="moment-list" aria-live="polite"></div>
+            <button id="refreshJobs" class="view-all" type="button">▷ View All Moments</button>
+          </section>
+        </section>
+
+        <aside class="right-column">
+          <section class="shorts-preview panel">
+            <div class="section-title">
+              <h2>Shorts Preview</h2>
+              <button class="link-button" type="button">View All ›</button>
+            </div>
+            <div class="phone-preview">
+              <div class="phone-scene">
+                <span class="ratio">9:16</span>
+                <div class="face-orb"></div>
+                <strong>THIS CHANGED<br><mark>EVERYTHING!</mark></strong>
+                <div class="phone-controls"><span>▶</span><time>00:00 / 00:58</time><span>⛶</span></div>
+              </div>
+            </div>
+            <div class="score-row">
+              <span>Viral Score</span>
+              <div><i></i></div>
+            </div>
+            <div class="views-row">
+              <span>Est. Views</span>
+              <strong id="estimatedViews">254K - 1.2M</strong>
+            </div>
+            <div class="preview-actions">
+              <button type="button">✎ Edit Short</button>
+              <button class="primary" type="button">▶ Upload to YouTube</button>
+            </div>
+          </section>
+
+          <section class="assistant panel">
+            <div class="section-title">
+              <h2>AI Assistant</h2>
+              <span class="live-dot">Live</span>
+            </div>
+            <div id="assistantLog" class="terminal">
+              <p>&gt; Analyzing video content...</p>
+              <p>&gt; Extracting audio...</p>
+              <p>&gt; Transcribing with Whisper...</p>
+              <p>&gt; Detecting emotional peaks...</p>
+              <p>&gt; Scoring viral moments...</p>
+              <p>&gt; Ready for a new source.</p>
+            </div>
+          </section>
+
+          <section class="activity panel">
+            <div class="section-title">
+              <h2>Recent Activity</h2>
+              <button class="link-button" type="button">View All ›</button>
+            </div>
+            <div id="activityList" class="activity-list">
+              <div><span class="ok">✓</span><p>Short uploaded successfully</p><time>2m ago</time></div>
+              <div><span class="hot">ϟ</span><p>New viral moment detected</p><time>5m ago</time></div>
+              <div><span class="cap">▣</span><p>Captions generated</p><time>8m ago</time></div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import asyncio
+import inspect
+from urllib.parse import urlparse
+from pathlib import Path
+from typing import Any, Callable
+
+from .config import settings
+
+
+ProgressCallback = Callable[[int, str], Any]
+
+VALID_YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+}
+
+
+def _notify(progress_cb: ProgressCallback | None, pct: int, message: str) -> None:
+    if not progress_cb:
+        return
+    result = progress_cb(max(0, min(100, int(pct))), message)
+    if inspect.isawaitable(result):
+        loop = asyncio.get_event_loop()
+        loop.create_task(result)
+
+
+def validate_youtube_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url.strip())
+    except Exception:
+        return False
+
+    if parsed.scheme not in {"http", "https"}:
+        return False
+
+    host = parsed.netloc.lower()
+    if host not in VALID_YOUTUBE_HOSTS:
+        return False
+
+    if host == "youtu.be":
+        return bool(parsed.path.strip("/"))
+
+    path = parsed.path.rstrip("/")
+    if path in {"", "/"}:
+        return False
+
+    return path.startswith("/watch") or path.startswith("/shorts/") or path.startswith("/live/")
+
+
+async def download_video(url: str, output_dir: str, progress_cb: ProgressCallback | None = None) -> dict[str, Any]:
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise RuntimeError("yt-dlp is not installed.") from exc
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    loop = asyncio.get_running_loop()
+
+    def run_download() -> dict[str, Any]:
+        def hook(data: dict[str, Any]) -> None:
+            if data.get("status") == "downloading":
+                total = data.get("total_bytes") or data.get("total_bytes_estimate") or 0
+                downloaded = data.get("downloaded_bytes") or 0
+                pct = int((downloaded / total) * 100) if total else 0
+                loop.call_soon_threadsafe(_notify, progress_cb, pct, "Downloading source video")
+            elif data.get("status") == "finished":
+                loop.call_soon_threadsafe(_notify, progress_cb, 95, "Finalizing media files")
+
+        ydl_opts = {
+            "format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+            "outtmpl": str(output_path / "%(id)s.%(ext)s"),
+            "merge_output_format": "mp4",
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "writeautomaticsub": True,
+            "writesubtitles": False,
+            "subtitleslangs": ["en"],
+            "keepvideo": True,
+            "progress_hooks": [hook],
+            "postprocessors": [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "m4a",
+                    "preferredquality": "192",
+                }
+            ],
+        }
+
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            duration = int(info.get("duration") or 0)
+            if duration > settings.max_video_duration_secs:
+                raise ValueError(
+                    f"Video is {duration} seconds long; maximum allowed is {settings.max_video_duration_secs} seconds."
+                )
+            info = ydl.extract_info(url, download=True)
+
+        video_id = str(info["id"])
+        video_path = output_path / f"{video_id}.mp4"
+        audio_path = output_path / f"{video_id}.m4a"
+        if not video_path.exists():
+            matches = list(output_path.glob(f"{video_id}.*"))
+            video_matches = [path for path in matches if path.suffix.lower() in {".mp4", ".mkv", ".webm"}]
+            if video_matches:
+                video_path = video_matches[0]
+
+        return {
+            "video_path": str(video_path),
+            "audio_path": str(audio_path if audio_path.exists() else video_path),
+            "title": info.get("title", "Untitled video"),
+            "duration": int(info.get("duration") or 0),
+            "video_id": video_id,
+            "channel": info.get("channel") or info.get("uploader") or "",
+            "thumbnail_url": info.get("thumbnail", ""),
+            "description": info.get("description", ""),
+            "chapters": info.get("chapters") or [],
+            "webpage_url": info.get("webpage_url", url),
+        }
+
+    result = await loop.run_in_executor(None, run_download)
+    _notify(progress_cb, 100, "Download complete")
+    return result

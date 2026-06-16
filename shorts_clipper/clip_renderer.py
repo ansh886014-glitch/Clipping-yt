@@ -36,50 +36,68 @@ def _discover_font(language: str = "en", user_font: str = "") -> str:
         if p.exists():
             return str(p).replace("\\", "/")
 
+    import platform
+    system = platform.system()
+
+    # Linux font paths (Railway/Docker)
+    linux_font_dirs = [
+        Path("/usr/share/fonts"),
+        Path("/usr/local/share/fonts"),
+        Path("/app/fonts"),
+    ]
+
     # Windows font directory
     win_fonts = Path("C:/Windows/Fonts")
 
-    # Priority font lists per script family
-    font_candidates: list[str] = []
-
+    # Font candidates per script family
     if language in _CJK_LANGS:
-        font_candidates = ["msyh.ttc", "msgothic.ttc", "YuGothM.ttc", "malgun.ttf",
-                           "NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.ttf", "arial.ttf"]
+        candidates = [
+            "noto-cjk/NotoSansCJK-Regular.ttc",
+            "noto/NotoSansCJK-Regular.ttc",
+            "NotoSansCJK-Regular.ttc",
+            "msyh.ttc",
+        ]
+        flat_candidates = ["NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.ttf"]
     elif language in _DEVANAGARI_LANGS:
-        font_candidates = ["NirmalaUI.ttf", "Nirmala.ttf", "mangal.ttf",
-                           "NotoSansDevanagari-Regular.ttf", "arial.ttf"]
+        candidates = ["truetype/noto/NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari-Regular.ttf"]
+        flat_candidates = ["NotoSansDevanagari-Regular.ttf", "NirmalaUI.ttf", "mangal.ttf"]
     elif language in _ARABIC_LANGS:
-        font_candidates = ["arial.ttf", "tahoma.ttf", "NotoSansArabic-Regular.ttf",
-                           "NotoNaskhArabic-Regular.ttf"]
-    elif language in _BENGALI_LANGS:
-        font_candidates = ["NirmalaUI.ttf", "Nirmala.ttf", "NotoSansBengali-Regular.ttf", "arial.ttf"]
-    elif language in _TAMIL_LANGS:
-        font_candidates = ["NirmalaUI.ttf", "Nirmala.ttf", "NotoSansTamil-Regular.ttf", "arial.ttf"]
-    elif language in _TELUGU_LANGS:
-        font_candidates = ["NirmalaUI.ttf", "Nirmala.ttf", "NotoSansTelugu-Regular.ttf", "arial.ttf"]
-    elif language in _GUJARATI_LANGS:
-        font_candidates = ["NirmalaUI.ttf", "Nirmala.ttf", "NotoSansGujarati-Regular.ttf", "arial.ttf"]
-    elif language in _CYRILLIC_LANGS:
-        font_candidates = ["arial.ttf", "tahoma.ttf", "NotoSans-Regular.ttf"]
-    elif language in _THAI_LANGS:
-        font_candidates = ["cordia.ttc", "tahoma.ttf", "NotoSansThai-Regular.ttf", "arial.ttf"]
+        candidates = ["truetype/noto/NotoNaskhArabic-Regular.ttf"]
+        flat_candidates = ["NotoNaskhArabic-Regular.ttf", "arial.ttf"]
     else:
-        # Latin and other scripts
-        font_candidates = ["impact.ttf", "arialbd.ttf", "arial.ttf", "NotoSans-Bold.ttf",
-                           "NotoSans-Regular.ttf", "segoeui.ttf"]
+        candidates = [
+            "truetype/dejavu/DejaVuSans-Bold.ttf",
+            "truetype/noto/NotoSans-Bold.ttf",
+            "NotoSans-Bold.ttf",
+            "DejaVuSans-Bold.ttf",
+        ]
+        flat_candidates = ["DejaVuSans-Bold.ttf", "NotoSans-Bold.ttf", "DejaVuSans.ttf"]
 
-    for font_name in font_candidates:
-        font_path = win_fonts / font_name
-        if font_path.exists():
-            return str(font_path).replace("\\", "/")
+    # Search Linux font dirs
+    if system != "Windows":
+        for font_dir in linux_font_dirs:
+            if not font_dir.exists():
+                continue
+            # Try structured paths
+            for candidate in candidates:
+                p = font_dir / candidate
+                if p.exists():
+                    return str(p).replace("\\", "/")
+            # Try flat search in all subdirs
+            for candidate in flat_candidates:
+                matches = list(font_dir.rglob(candidate))
+                if matches:
+                    return str(matches[0]).replace("\\", "/")
 
-    # Absolute fallback: try to find any TTF
-    for fallback in ["arial.ttf", "segoeui.ttf", "tahoma.ttf"]:
-        p = win_fonts / fallback
-        if p.exists():
-            return str(p).replace("\\", "/")
+    # Windows fallback
+    if win_fonts.exists():
+        win_candidates = ["impact.ttf", "arialbd.ttf", "arial.ttf", "segoeui.ttf"]
+        for font_name in win_candidates:
+            p = win_fonts / font_name
+            if p.exists():
+                return str(p).replace("\\", "/")
 
-    logger.warning("No suitable font found, captions may not render for non-Latin scripts.")
+    logger.warning("No suitable font found — captions will be rendered without custom font.")
     return ""
 
 

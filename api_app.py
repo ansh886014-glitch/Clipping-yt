@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -35,9 +36,16 @@ if not shutil.which("ffmpeg"):
 if not shutil.which("ffprobe"):
     logging.warning("⚠️  ffprobe not found on PATH. Transcription duration detection may fail.")
 
+ALLOWED_ORIGINS = [
+    "https://frontend-jade-one-10.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    *[o.strip() for o in (os.getenv("CORS_ORIGINS", "")).split(",") if o.strip()],
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

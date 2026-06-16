@@ -1,29 +1,26 @@
-# Use an official Python runtime as a parent image
 FROM python:3.11-slim
 
-# Set environment variables
-ENV PYTHONDONTWRITEBYTECODE 1
-ENV PYTHONUNBUFFERED 1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PORT=8000
 
-# Install ffmpeg and other system dependencies
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk fonts-noto-color-emoji && \
-    rm -rf /var/lib/apt/lists/*
+    apt-get install -y --no-install-recommends \
+    ffmpeg \
+    fonts-noto-cjk \
+    fonts-noto-color-emoji \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 
-# Set the working directory in the container
 WORKDIR /app
 
-# Copy the requirements file into the container
 COPY requirements.txt .
-
-# Install any needed packages specified in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the rest of the application code
 COPY . .
 
-# Expose port 7860 for Hugging Face Spaces
-EXPOSE 7860
+RUN mkdir -p /app/data /app/downloads /app/clips /app/audio
 
-# Command to run the application
-CMD ["uvicorn", "api_app:app", "--host", "0.0.0.0", "--port", "7860"]
+EXPOSE 8000
+
+CMD uvicorn api_app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1

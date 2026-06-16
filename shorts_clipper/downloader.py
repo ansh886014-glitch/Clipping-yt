@@ -76,22 +76,33 @@ async def download_video(url: str, output_dir: str, progress_cb: ProgressCallbac
                 loop.call_soon_threadsafe(_notify, progress_cb, 95, "Finalizing media files")
 
         ydl_opts = {
-            "format": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+            "format": "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best",
             "outtmpl": str(output_path / "%(id)s.%(ext)s"),
             "merge_output_format": "mp4",
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
-            "writeautomaticsub": True,
+            "writeautomaticsub": False,
             "writesubtitles": False,
-            "subtitleslangs": ["en"],
             "keepvideo": True,
             "progress_hooks": [hook],
+            # Bypass bot detection
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["web", "android"],
+                    "player_skip": ["webpage", "config"],
+                }
+            },
+            "http_headers": {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+            },
+            "socket_timeout": 30,
+            "retries": 3,
             "postprocessors": [
                 {
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "m4a",
-                    "preferredquality": "192",
+                    "preferredquality": "128",
                 }
             ],
         }

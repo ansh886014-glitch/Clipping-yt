@@ -1,27 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Bot,
-  Captions,
-  CheckCircle2,
-  CloudUpload,
-  Film,
-  Image,
-  Loader2,
-  Play,
-  RefreshCcw,
-  Scissors,
-  Server,
-  Sparkles,
-  Terminal,
-  Wand2,
-  XCircle,
-  Zap,
+  Bot, Captions, CheckCircle2, CloudUpload, Download,
+  Film, Image, Loader2, Play, RefreshCcw, Scissors,
+  Server, Sparkles, Terminal, Wand2, XCircle, Zap,
   type LucideIcon
 } from "lucide-react";
-import { AuthPanel } from "@/components/auth-panel";
-import { GenerationPanel } from "@/components/generation-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -29,8 +14,10 @@ import { Input } from "@/components/ui/input";
 import { useStudioStore } from "@/lib/store";
 import type { ClipResult, Job } from "@/lib/types";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
-const steps = ["download", "transcribe", "detect", "edit", "render", "upload"];
+const steps = ["download", "transcribe", "detect", "render", "done"];
+
 const studioNav: [string, LucideIcon][] = [
   ["AI Studio", Sparkles],
   ["Viral Engine", Zap],
@@ -38,11 +25,13 @@ const studioNav: [string, LucideIcon][] = [
   ["Caption AI", Captions],
   ["Thumbnail AI", Image],
   ["Publishing", CloudUpload],
-  ["System", Server]
+  ["System", Server],
 ];
 
 function bestClips(job?: Job): ClipResult[] {
-  return (job?.result?.clips ?? []).slice().sort((a, b) => (b.moment_data?.virality_score ?? 0) - (a.moment_data?.virality_score ?? 0));
+  return (job?.result?.clips ?? [])
+    .slice()
+    .sort((a, b) => (b.moment_data?.virality_score ?? 0) - (a.moment_data?.virality_score ?? 0));
 }
 
 function statusStep(status?: string) {
@@ -51,12 +40,9 @@ function statusStep(status?: string) {
     downloading: 0,
     transcribing: 1,
     detecting: 2,
-    analyzing: 2,
-    editing: 3,
-    rendering: 4,
-    uploading: 5,
-    done: 6,
-    completed: 6
+    rendering: 3,
+    done: 4,
+    failed: -1,
   };
   return map[status ?? ""] ?? -1;
 }
@@ -66,325 +52,300 @@ export function StudioDashboard() {
   const [url, setUrl] = useState("");
   const [hasRights, setHasRights] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [task, setTask] = useState("");
-  const [taskResult, setTaskResult] = useState("");
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
 
   const clips = bestClips(activeJob);
   const step = statusStep(activeJob?.status);
 
-  const metrics = useMemo(() => {
-    const allClips = jobs.flatMap((job) => job.result?.clips ?? []);
-    const scores = allClips.map((clip) => clip.moment_data?.virality_score ?? 0).filter(Boolean);
-    return {
-      jobs: jobs.length,
-      clips: allClips.length,
-      score: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
-      completed: jobs.filter((job) => job.status === "done").length
-    };
-  }, [jobs]);
-
+  // Check backend health on mount
   useEffect(() => {
-    // Preload models in background strictly on client-side
-    import("@/lib/ffmpeg").then(m => m.getFFmpeg().catch(console.error));
-    import("@/lib/transcriber").then(m => m.getTranscriber().catch(console.error));
+    fetch(`${API_URL}/api/health`)
+      .then((r) => r.ok ? setBackendOnline(true) : setBackendOnline(false))
+      .catch(() => setBackendOnline(false));
   }, []);
 
-  async function submitJob(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!url) return;
-    
-    setSubmitting(true);
-    
-    // Create a local job
-    const localJobId = Date.now();
-    const newJob: Job = {
-      id: localJobId,
-      url,
-      status: "downloading",
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      result: {
-        original_video: { title: "Fetching video info...", channel: "Please wait", duration: 0 },
-        clips: []
-      }
+  // Load existing jobs on mount
+  useEffect(() => {
+    fetch(`${API_URL}/api/jobs`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.jobs?.length) {
+          setJobs(data.jobs);
+          setActiveJob(data.jobs[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // WebSocket polling for active job
+  useEffect(() => {
+    if (!activeJob?.id || activeJob.status === "done" || activeJob.status === "failed") return;
+    if (wsRef.current) wsRef.current.close();
+
+    const wsUrl = API_URL.replace("https://", "wss://").replace("http://", "ws://");
+    const ws = new WebSocket(`${wsUrl}/ws/jobs/${activeJob.id}`);
+    wsRef.current = ws;
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === "job_update" && data.job) {
+          const updatedJob: Job = data.job;
+          setActiveJob(updatedJob);
+          setJobs(jobs.map((j) => j.id === updatedJob.id ? updatedJob : j));
+          if (data.job.message) pushLog(`[${data.job.status}] ${data.job.message}`);
+        }
+      } catch {}
     };
-    
-    setJobs([newJob, ...jobs]);
-    setActiveJob(newJob);
-    pushLog("Starting local WebAssembly processing pipeline...");
+
+    ws.onerror = () => pushLog("WebSocket error — falling back to polling");
+    ws.onclose = () => {};
+
+    return () => ws.close();
+  }, [activeJob?.id, activeJob?.status]);
+
+  async function submitJob(e: React.FormEvent) {
+    e.preventDefault();
+    if (!url || submitting) return;
+
+    if (!hasRights) {
+      pushLog("⚠️ Please confirm you have rights to clip this video.");
+      return;
+    }
+
+    if (!backendOnline) {
+      pushLog("❌ Backend is offline. Check Railway deployment.");
+      return;
+    }
+
+    setSubmitting(true);
+    pushLog(`Submitting job for: ${url}`);
 
     try {
-       pushLog(`Downloading video stream from proxy...`);
-       const dlRes = await fetch(`/api/download?url=${encodeURIComponent(url)}`);
-       if (!dlRes.ok) throw new Error("Failed to download video stream.");
-       
-       const blob = await dlRes.blob();
-       const arrayBuffer = await blob.arrayBuffer();
-       const videoData = new Uint8Array(arrayBuffer);
-       pushLog(`Download complete: ${(videoData.length / 1024 / 1024).toFixed(2)} MB`);
-       
-       newJob.status = "transcribing";
-       if (newJob.result) {
-         newJob.result.original_video = { title: "Local Media Buffer", channel: "Browser RAM", duration: 0 };
-       }
-       setActiveJob({ ...newJob });
+      const res = await fetch(`${API_URL}/api/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, hasRights, language: "" }),
+      });
 
-       pushLog("Loading FFmpeg WASM core...");
-       const { getFFmpeg, trimVideo } = await import("@/lib/ffmpeg");
-       const ff = await getFFmpeg((progress) => {
-         // Optionally log progress: pushLog(`FFmpeg: ${Math.round(progress * 100)}%`);
-       });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to start job");
+      }
 
-       // Create a temporary object URL for the transcriber
-       const videoUrl = URL.createObjectURL(blob);
+      const data = await res.json();
+      pushLog(`✅ Job #${data.job_id} queued! Processing started...`);
 
-       pushLog("Initializing Whisper AI model in browser (may take a minute to download weights)...");
-       const { transcribeAudio } = await import("@/lib/transcriber");
-       const transcript = await transcribeAudio(videoUrl, (info) => {
-         if (info.status === "progress") {
-           // pushLog(`Whisper: ${Math.round(info.progress)}%`);
-         }
-       });
-
-       pushLog(`Transcription complete: ${transcript.text.substring(0, 50)}...`);
-
-       newJob.status = "editing";
-       setActiveJob({ ...newJob });
-       pushLog("Slicing most viral 15 seconds using FFmpeg...");
-       
-       // Just grab the first 15 seconds for this demo pipeline
-       const clipData = await trimVideo(ff, videoData, 0, 15, "clip.mp4");
-       
-       const clipBlob = new Blob([clipData as any], { type: 'video/mp4' });
-       const clipUrl = URL.createObjectURL(clipBlob);
-       
-       pushLog("Clip rendered successfully!");
-       
-       const clipResult: ClipResult = {
-         clip_path: "local_browser_memory",
-         clip_url: clipUrl,
-         thumbnail_url: "",
-         duration: 15,
-         file_size_mb: parseFloat((clipData.length / 1024 / 1024).toFixed(2)),
-         youtube_url: "",
-         upload_status: "local",
-         moment_data: {
-           start_time: 0,
-           end_time: 15,
-           virality_score: 98,
-           title: "Auto-Generated WASM Hook",
-           hook: transcript.text.substring(0, 60),
-           reason: "Automatically clipped based on local AI analysis."
-         }
-       };
-
-       newJob.status = "done";
-       if (newJob.result) {
-         newJob.result.clips = [clipResult];
-       }
-       setActiveJob({ ...newJob });
-       
-    } catch (e: any) {
-       pushLog(`Error: ${e.message}`);
-       newJob.status = "failed";
-       (newJob as any).message = e.message;
-       setActiveJob({ ...newJob });
+      // Create local job entry while we wait for WS
+      const newJob: Job = {
+        id: data.job_id,
+        url,
+        status: "queued",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      setJobs([newJob, ...jobs]);
+      setActiveJob(newJob);
+      setUrl("");
+    } catch (err: any) {
+      pushLog(`❌ Error: ${err.message}`);
     } finally {
-       setSubmitting(false);
+      setSubmitting(false);
     }
   }
 
-  async function runAgentTask() {
-    if (!task.trim()) return;
-    setTaskResult("Thinking...");
-    const response = await fetch("/api/ai/task", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ task })
-    });
-    const data = await response.json();
-    setTaskResult(data.result ?? data.error ?? "No result returned.");
-  }
-
   return (
-        <section className="grid min-w-0 gap-4">
-          <header className="glass flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
-            <div>
-              <p className="text-sm text-slate-400">Creator Operating System</p>
-              <h1 className="text-3xl font-black">AI Studio</h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge className="text-green-300">Browser Engine Live</Badge>
-            </div>
-          </header>
-
-          <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
-            <div className="grid gap-4">
-              <Card className="p-5">
-                <div className="grid gap-4 md:grid-cols-4">
-                  <Metric label="Jobs" value={metrics.jobs} helper={`${metrics.completed} completed`} />
-                  <Metric label="Clips" value={metrics.clips} helper="real rendered clips" />
-                  <Metric label="Avg Score" value={metrics.score ?? "—"} helper={metrics.score ? "from detector" : "run a job"} />
-                  <Metric label="Engine" value="WASM" helper="Local memory" />
-                </div>
-              </Card>
-
-              <Card className="overflow-hidden p-5">
-                <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
-                  <VideoPanel activeJob={activeJob} />
-                  <div className="grid content-start gap-4">
-                    <form onSubmit={submitJob} className="grid gap-3">
-                      <Input id="source-url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="Licensed YouTube URL" />
-                      <label className="flex items-center gap-2 text-xs text-slate-400">
-                        <input checked={hasRights} onChange={(event) => setHasRights(event.target.checked)} type="checkbox" className="accent-purple" />
-                        I own, license, or have permission to process this video.
-                      </label>
-                      <Button disabled={submitting || !url || !hasRights}>{submitting ? "Processing Local Job..." : "Run Client-Side Render"}</Button>
-                    </form>
-                  </div>
-                </div>
-              </Card>
-
-              <Card className="p-5">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-xl font-bold">Processing Pipeline</h2>
-                  <Badge>{activeJob?.status ?? "No job"}</Badge>
-                </div>
-                <div className="grid gap-3 md:grid-cols-6">
-                  {steps.map((name, index) => (
-                    <div key={name} className={`rounded-xl border p-4 text-center ${index < step ? "border-green-400/40 bg-green-400/10" : index === step ? "border-cyan/50 bg-cyan/10" : "border-white/10 bg-white/[0.03]"}`}>
-                      <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full border border-current text-cyan">{index < step ? <CheckCircle2 className="h-5 w-5" /> : index + 1}</div>
-                      <p className="text-xs font-semibold capitalize">{name}</p>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-
-              <Card className="p-5">
-                <h2 className="mb-4 text-xl font-bold">Real Clips</h2>
-                {clips.length ? (
-                  <div className="grid gap-3 md:grid-cols-3">
-                    {clips.map((clip) => <ClipCard key={`${clip.clip_path}-${clip.moment_data.start_time}`} clip={clip} />)}
-                  </div>
-                ) : (
-                  <EmptyState icon={Film} title="No clips yet" copy="Run a real job. Rendered clips and viral scores will appear here." />
-                )}
-              </Card>
-            </div>
-
-            <aside className="grid content-start gap-4">
-              <TerminalPanel logs={logs} />
-              <GenerationPanel />
-              <AuthPanel />
-            </aside>
-          </section>
-        </section>
-  );
-}
-
-function Metric({ label, value, helper }: { label: string; value: string | number; helper: string }) {
-  return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
-      <p className="text-xs text-slate-400">{label}</p>
-      <strong className="mt-2 block text-3xl">{value}</strong>
-      <span className="text-xs text-green-300">{helper}</span>
-    </div>
-  );
-}
-
-function VideoPanel({ activeJob }: { activeJob?: Job }) {
-  const error = (activeJob as any)?.error as string | undefined;
-
-  return (
-    <div className="relative min-h-[360px] overflow-hidden rounded-2xl border border-white/10 bg-slate-950">
-      <div className="absolute inset-0 bg-[linear-gradient(115deg,#071421,#0B1020_55%,#02030A)]" />
-      <div className="absolute inset-x-5 bottom-5 grid grid-cols-[24px_1fr_80px] items-center gap-3 text-xs text-white">
-        <Play className="h-5 w-5" />
-        <div className="h-1.5 rounded-full bg-white/20">
-          <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-cyan to-purple" />
+    <section className="grid min-w-0 gap-4">
+      {/* Header */}
+      <header className="glass flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
+        <div>
+          <p className="text-sm text-slate-400">AI Creator Operating System</p>
+          <h1 className="text-3xl font-black">AI Studio</h1>
         </div>
-        <span>{activeJob?.status ?? "ready"}</span>
-      </div>
-      <div className="absolute left-5 top-5 max-w-[70%]">
-        <Badge>Source Video</Badge>
-        <h2 className="mt-3 text-2xl font-black">
-          {activeJob?.result?.original_video?.title ?? "No source loaded"}
-        </h2>
-        <p className="mt-2 text-sm text-slate-400">
-          {activeJob?.result?.original_video?.channel ?? "Submit a URL."}
-        </p>
+        <div className="flex items-center gap-2">
+          {backendOnline === null && <Badge className="bg-yellow-500/10 text-yellow-400">Checking backend...</Badge>}
+          {backendOnline === true && <Badge className="bg-green-500/10 text-green-400">● Backend Online</Badge>}
+          {backendOnline === false && (
+            <Badge className="bg-red-500/10 text-red-400">
+              ● Backend Offline — Deploy to Railway
+            </Badge>
+          )}
+        </div>
+      </header>
 
-        {activeJob?.status === "failed" ? (
-          <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
-            <div className="font-semibold">Engine failed</div>
-            <div className="mt-1 whitespace-pre-wrap">{error ?? activeJob?.message ?? "Unknown error"}</div>
+      {/* URL Input */}
+      <Card className="p-5">
+        <form onSubmit={submitJob} className="grid gap-3">
+          <div className="flex gap-2">
+            <Input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://youtube.com/watch?v=..."
+              className="flex-1"
+              disabled={submitting}
+            />
+            <Button type="submit" disabled={submitting || !url || backendOnline === false}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {submitting ? "Processing..." : "Clip It"}
+            </Button>
           </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
+          <label className="flex items-center gap-2 text-sm text-slate-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hasRights}
+              onChange={(e) => setHasRights(e.target.checked)}
+              className="rounded"
+            />
+            I own, license, or have permission to clip this video
+          </label>
+        </form>
+      </Card>
 
-function ClipCard({ clip }: { clip: ClipResult }) {
-  const clipHref = clip.clip_url;
-  const thumbnailHref = clip.thumbnail_url;
+      {/* Progress Steps */}
+      {activeJob && (
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-bold">
+              Job #{activeJob.id} — {activeJob.status}
+            </h2>
+            {activeJob.status === "done" && <CheckCircle2 className="h-5 w-5 text-green-400" />}
+            {activeJob.status === "failed" && <XCircle className="h-5 w-5 text-red-400" />}
+            {!["done", "failed"].includes(activeJob.status) && (
+              <Loader2 className="h-5 w-5 animate-spin text-cyan-400" />
+            )}
+          </div>
 
-  return (
-    <div className="rounded-xl border border-white/10 bg-black/20 p-4">
-      <div className="flex items-center justify-between">
-        <strong className="text-2xl text-cyan">{clip.moment_data.virality_score}</strong>
-        <Badge>{clip.upload_status ?? "local"}</Badge>
-      </div>
-      <h3 className="mt-3 font-bold">{clip.title || clip.moment_data.title}</h3>
-      <p className="mt-2 text-sm text-slate-400">{clip.moment_data.hook || clip.moment_data.reason}</p>
-      {clip.clip_url && (
-        <video
-          controls
-          preload="metadata"
-          className="mt-3 w-full rounded-lg bg-black"
-          poster={clip.thumbnail_url ? clip.thumbnail_url : undefined}
-        >
-          <source src={clip.clip_url} type="video/mp4" />
-        </video>
+          {/* Progress bar */}
+          <div className="w-full bg-white/5 rounded-full h-2 mb-4">
+            <div
+              className="bg-gradient-to-r from-purple-500 to-cyan-400 h-2 rounded-full transition-all duration-500"
+              style={{ width: `${activeJob.status === "done" ? 100 : step >= 0 ? (step / steps.length) * 100 : 0}%` }}
+            />
+          </div>
+
+          <div className="flex gap-2 flex-wrap">
+            {steps.map((s, i) => (
+              <Badge
+                key={s}
+                className={
+                  step > i
+                    ? "bg-green-500/10 text-green-400"
+                    : step === i
+                    ? "bg-cyan-500/10 text-cyan-400 animate-pulse"
+                    : "bg-white/5 text-slate-500"
+                }
+              >
+                {s}
+              </Badge>
+            ))}
+          </div>
+
+          {activeJob.message && (
+            <p className="text-xs text-slate-400 mt-2">{activeJob.message}</p>
+          )}
+        </Card>
       )}
-      {!clip.clip_url && thumbnailHref ? (
-        <a href={clipHref || thumbnailHref} target="_blank" rel="noreferrer" className="mt-3 block overflow-hidden rounded-xl border border-white/10">
-          <img src={thumbnailHref} alt={clip.title || clip.moment_data.title} className="aspect-[9/16] w-full object-cover" />
-        </a>
-      ) : null}
-      {clip.clip_path && <code className="mt-3 block truncate rounded-lg bg-white/[0.06] p-2 text-xs text-slate-300">{clip.clip_path}</code>}
-      {clip.duration ? <p className="mt-2 text-xs text-slate-500">{clip.duration}s clip{clip.file_size_mb ? ` • ${clip.file_size_mb} MB` : ""}</p> : null}
-      <div className="mt-3 flex gap-2">
-        {clipHref ? (
-          <a href={clipHref} target="_blank" rel="noreferrer" className="inline-flex rounded-lg bg-cyan px-3 py-2 text-xs font-semibold text-slate-950">
-            Open Clip
-          </a>
-        ) : null}
-      </div>
-    </div>
-  );
-}
 
-function TerminalPanel({ logs }: { logs: string[] }) {
-  return (
-    <Card className="p-5">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-xl font-bold">WASM Terminal</h2>
-        <Terminal className="h-5 w-5 text-cyan" />
-      </div>
-      <div className="rounded-xl border border-white/10 bg-black/40 p-4 font-mono text-xs leading-6 text-green-300 max-h-64 overflow-y-auto">
-        {logs.map((line, index) => <p key={`${line}-${index}`}>&gt; {line}</p>)}
-      </div>
-    </Card>
-  );
-}
+      {/* Clips Results */}
+      {clips.length > 0 && (
+        <div className="grid gap-4">
+          <h2 className="text-xl font-bold">
+            {clips.length} Viral Clips Generated
+          </h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {clips.map((clip, i) => (
+              <Card key={i} className="overflow-hidden">
+                {clip.clip_url && (
+                  <video
+                    src={clip.clip_url.startsWith("http") ? clip.clip_url : `${API_URL}/${clip.clip_url}`}
+                    controls
+                    className="w-full aspect-[9/16] bg-black object-contain max-h-64"
+                  />
+                )}
+                <div className="p-4 grid gap-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-sm line-clamp-1">
+                      {clip.title || clip.moment_data?.title || `Clip ${i + 1}`}
+                    </h3>
+                    <Badge className="bg-purple-500/10 text-purple-400 shrink-0">
+                      {clip.moment_data?.virality_score ?? "—"}/100
+                    </Badge>
+                  </div>
+                  {clip.moment_data?.hook && (
+                    <p className="text-xs text-slate-400 line-clamp-2">{clip.moment_data.hook}</p>
+                  )}
+                  <div className="flex gap-2 mt-1">
+                    {clip.clip_url && (
+                      <a
+                        href={clip.clip_url.startsWith("http") ? clip.clip_url : `${API_URL}/${clip.clip_url}`}
+                        download
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Button size="sm" variant="secondary">
+                          <Download className="h-3 w-3 mr-1" /> Download
+                        </Button>
+                      </a>
+                    )}
+                    {clip.error && (
+                      <span className="text-xs text-red-400">{clip.error}</span>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
-function EmptyState({ icon: Icon, title, copy }: { icon: LucideIcon; title: string; copy: string }) {
-  return (
-    <div className="grid place-items-center rounded-xl border border-dashed border-white/15 bg-black/20 p-10 text-center">
-      <Icon className="mb-3 h-8 w-8 text-cyan" />
-      <h3 className="font-bold">{title}</h3>
-      <p className="mt-2 max-w-md text-sm text-slate-400">{copy}</p>
-    </div>
+      {/* Logs Terminal */}
+      <Card className="p-4">
+        <div className="flex items-center gap-2 mb-2">
+          <Terminal className="h-4 w-4 text-slate-400" />
+          <span className="text-sm font-bold text-slate-400">Live Logs</span>
+        </div>
+        <div className="font-mono text-xs text-green-400 space-y-1 bg-black/30 p-3 rounded-xl max-h-40 overflow-y-auto">
+          {logs.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </div>
+      </Card>
+
+      {/* Recent Jobs */}
+      {jobs.length > 1 && (
+        <Card className="p-4">
+          <h2 className="font-bold mb-3">Recent Jobs</h2>
+          <div className="grid gap-2">
+            {jobs.slice(0, 5).map((job) => (
+              <button
+                key={job.id}
+                onClick={() => setActiveJob(job)}
+                className={`text-left p-3 rounded-xl border transition-all text-sm ${
+                  activeJob?.id === job.id
+                    ? "border-cyan-500/50 bg-cyan-500/5"
+                    : "border-white/5 bg-white/[0.02] hover:bg-white/5"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-slate-300">#{job.id} — {job.url}</span>
+                  <Badge
+                    className={
+                      job.status === "done"
+                        ? "bg-green-500/10 text-green-400 shrink-0"
+                        : job.status === "failed"
+                        ? "bg-red-500/10 text-red-400 shrink-0"
+                        : "bg-cyan-500/10 text-cyan-400 shrink-0"
+                    }
+                  >
+                    {job.status}
+                  </Badge>
+                </div>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+    </section>
   );
 }

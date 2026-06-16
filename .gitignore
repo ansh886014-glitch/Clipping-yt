@@ -12,3 +12,13 @@ data/
 
 .env
 .DS_Store
+
+__pycache__/
+*.zip
+*.pyc
+*.pyo
+venv/
+env/
+*.mp4
+*.mov
+*.avi

@@ -16,8 +16,8 @@ const estimatedViews = document.querySelector("#estimatedViews");
 let activeJobId = null;
 let pollTimer = null;
 
-const stageOrder = ["queued", "downloading", "transcribing", "analyzing", "rendering", "uploading", "completed"];
-const visibleStages = ["downloading", "transcribing", "analyzing", "rendering", "completed", "uploading"];
+const stageOrder = ["queued", "downloading", "transcribing", "detecting", "rendering", "uploading", "done"];
+const visibleStages = ["downloading", "transcribing", "detecting", "rendering", "done", "uploading"];
 
 function seedWaveform() {
   const waveBars = document.querySelector("#waveBars");
@@ -39,7 +39,7 @@ function setStages(status) {
   document.querySelectorAll(".stage").forEach((stage) => {
     const name = stage.dataset.stage;
     const stageIndex = stageOrder.indexOf(name);
-    const isDone = activeIndex > stageIndex || normalized === "completed";
+    const isDone = activeIndex > stageIndex || normalized === "done";
     stage.classList.toggle("active", name === normalized);
     stage.classList.toggle("done", isDone);
     const label = stage.querySelector("em");
@@ -50,7 +50,7 @@ function setStages(status) {
 }
 
 function statusClass(status) {
-  if (status === "completed") return "good";
+  if (status === "done") return "good";
   if (status === "failed") return "bad";
   if (status === "queued") return "quiet";
   return "working";
@@ -68,8 +68,8 @@ function addAssistantLine(text) {
 function setStatus(status, message = "") {
   selectedStatus.textContent = status || "Ready";
   selectedStatus.className = `status-tag ${statusClass(status)}`;
-  sourceStatus.textContent = status === "completed" ? "Completed" : status === "failed" ? "Failed" : status ? "Processing" : "Ready";
-  sourceStatus.className = `status-tag ${status === "completed" ? "good" : status === "failed" ? "bad" : ""}`;
+  sourceStatus.textContent = status === "done" ? "Completed" : status === "failed" ? "Failed" : status ? "Processing" : "Ready";
+  sourceStatus.className = `status-tag ${status === "done" ? "good" : status === "failed" ? "bad" : ""}`;
   if (message) addAssistantLine(message);
 }
 
@@ -87,7 +87,7 @@ async function fetchJob(jobId) {
   setStages(job.status);
   setStatus(job.status, job.message);
 
-  if (["completed", "failed"].includes(job.status) && pollTimer) {
+  if (["done", "failed"].includes(job.status) && pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
     await fetchJobs();
@@ -106,7 +106,7 @@ function renderJobs(jobs) {
   jobList.innerHTML = jobs.slice(0, 5).map((job, index) => {
     const clip = job.result?.clips?.[0];
     const moment = clip?.moment_data;
-    const score = moment?.virality_score || (job.status === "completed" ? 88 : 72);
+    const score = moment?.virality_score || (job.status === "done" ? 88 : 72);
     const time = moment ? `${formatSeconds(moment.start_time)} - ${formatSeconds(moment.end_time)}` : new Date(job.created_at + "Z").toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const title = moment?.title || job.url;
     return `
@@ -165,7 +165,7 @@ function renderSelectedJob(job) {
     .sort((a, b) => Number(b.virality_score || 0) - Number(a.virality_score || 0))[0];
 
   updatePreview(best);
-  updateActivity("completed", `Generated ${clips.length} short${clips.length === 1 ? "" : "s"}`);
+  updateActivity("done", `Generated ${clips.length} short${clips.length === 1 ? "" : "s"}`);
 }
 
 function updatePreview(moment) {
@@ -183,8 +183,8 @@ function updatePreview(moment) {
 }
 
 function updateActivity(status, message) {
-  const iconClass = status === "completed" ? "ok" : status === "failed" ? "hot" : "cap";
-  const icon = status === "completed" ? "✓" : status === "failed" ? "!" : "▣";
+  const iconClass = status === "done" ? "ok" : status === "failed" ? "hot" : "cap";
+  const icon = status === "done" ? "✓" : status === "failed" ? "!" : "▣";
   const row = document.createElement("div");
   row.innerHTML = `<span class="${iconClass}">${icon}</span><p>${escapeHtml(message)}</p><time>now</time>`;
   activityList.prepend(row);

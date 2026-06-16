@@ -16,7 +16,11 @@ except ImportError:
 
 class Settings(BaseSettings):
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
+    openrouter_api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
+    api_key: str = Field(default="", alias="API_KEY")
     youtube_client_secrets_path: str = Field(default="client_secret.json", alias="YOUTUBE_CLIENT_SECRETS_PATH")
+
+    youtube_category_id: str = Field(default="22", alias="YOUTUBE_CATEGORY_ID")
 
     download_dir: str = Field(default="downloads", alias="DOWNLOAD_DIR")
     clips_dir: str = Field(default="clips", alias="CLIPS_DIR")
@@ -27,7 +31,7 @@ class Settings(BaseSettings):
     privacy_status: str = Field(default="private", alias="PRIVACY_STATUS")
 
     default_num_clips: int = Field(default=4, alias="DEFAULT_NUM_CLIPS")
-    max_video_duration_secs: int = Field(default=7200, alias="MAX_VIDEO_DURATION_SECS")
+    max_video_duration_secs: int = Field(default=14400, alias="MAX_VIDEO_DURATION_SECS")
 
     cors_origins: list[str] = Field(default_factory=lambda: ["*"], alias="CORS_ORIGINS")
     port: int = Field(default=8000, alias="PORT")
@@ -69,7 +73,9 @@ class OutputResolution:
 @dataclass
 class Config:
     anthropic_api_key: str = ""
-    ai_provider: str = "nvidia"
+    openrouter_api_key: str = ""
+    api_key: str = ""
+    ai_provider: str = "openrouter"
     nvidia_api_key: str = ""
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     nvidia_llm_model: str = "deepseek-ai/deepseek-v4-pro"
@@ -79,6 +85,11 @@ class Config:
     clip_duration_range: tuple[int, int] = (20, 60)
     auto_upload: bool = False
     privacy_status: str = "private"
+
+    # YouTube upload settings
+    youtube_category_id: str = "22"
+    made_for_kids: bool = False
+
     download_dir: str = "downloads"
     output_dir: str = "clips"
     database_path: str = "data/clipper.sqlite3"
@@ -86,6 +97,8 @@ class Config:
     frontend_origin: str = "http://127.0.0.1:3000"
     whisper_model: str = "base"
     mock_ai_when_unconfigured: bool = True
+    caption_language: str = ""  # Empty = auto-detect. ISO 639-1 code (en, hi, es, ja, etc.)
+    caption_font: str = ""  # Empty = auto-discover system font
     caption_style: dict[str, Any] = None
     output_resolution: dict[str, Any] = None
 
@@ -104,6 +117,9 @@ def apply_config_to_settings(config: Config) -> None:
     settings.whisper_model = config.whisper_model
     settings.privacy_status = config.privacy_status
 
+    # YouTube upload settings
+    settings.youtube_category_id = getattr(config, "youtube_category_id", "22")
+
     frontend_origins = [config.frontend_origin, "http://localhost:3000", "http://127.0.0.1:3000"]
     settings.cors_origins = list(dict.fromkeys(origin for origin in frontend_origins if origin))
 
@@ -111,19 +127,21 @@ def apply_config_to_settings(config: Config) -> None:
 def load_config(config_path: str = "config.json") -> Config:
     """Load configuration from JSON file, with fallback to environment variables."""
     config_file = Path(config_path)
-    
+
     if config_file.exists():
-        with open(config_file, 'r', encoding='utf-8') as f:
+        with open(config_file, "r", encoding="utf-8") as f:
             config_data = json.load(f)
     else:
         config_data = {}
-    
+
     # Override with environment variables if available
     from os import getenv
-    
+
     config = Config(
         anthropic_api_key=config_data.get("anthropic_api_key", "") or getenv("ANTHROPIC_API_KEY", ""),
-        ai_provider=config_data.get("ai_provider", "nvidia"),
+        openrouter_api_key=config_data.get("openrouter_api_key", "") or getenv("OPENROUTER_API_KEY", ""),
+        api_key=config_data.get("api_key", "") or getenv("API_KEY", ""),
+        ai_provider=config_data.get("ai_provider", "openrouter"),
         nvidia_api_key=config_data.get("nvidia_api_key", "") or getenv("NVIDIA_API_KEY", ""),
         nvidia_base_url=config_data.get("nvidia_base_url", "https://integrate.api.nvidia.com/v1"),
         nvidia_llm_model=config_data.get("nvidia_llm_model", "deepseek-ai/deepseek-v4-pro"),
@@ -133,6 +151,8 @@ def load_config(config_path: str = "config.json") -> Config:
         clip_duration_range=tuple(config_data.get("clip_duration_range", [20, 60])),
         auto_upload=config_data.get("auto_upload", False),
         privacy_status=config_data.get("privacy_status", "private"),
+        youtube_category_id=str(config_data.get("youtube_category_id", "22")),
+        made_for_kids=bool(config_data.get("made_for_kids", False)),
         download_dir=config_data.get("download_dir", "downloads"),
         output_dir=config_data.get("output_dir", "clips"),
         database_path=config_data.get("database_path", "data/clipper.sqlite3"),
@@ -140,6 +160,8 @@ def load_config(config_path: str = "config.json") -> Config:
         frontend_origin=config_data.get("frontend_origin", "http://127.0.0.1:3000"),
         whisper_model=config_data.get("whisper_model", "base"),
         mock_ai_when_unconfigured=config_data.get("mock_ai_when_unconfigured", True),
+        caption_language=config_data.get("caption_language", "") or getenv("CAPTION_LANGUAGE", ""),
+        caption_font=config_data.get("caption_font", "") or getenv("CAPTION_FONT", ""),
         caption_style=config_data.get("caption_style"),
         output_resolution=config_data.get("output_resolution"),
     )

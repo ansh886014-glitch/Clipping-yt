@@ -5,12 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
-from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
-from googleapiclient.http import MediaFileUpload
+# NOTE: YouTube upload deps are intentionally imported lazily so the API can
+# start in prototype mode without YouTube/google libraries installed.
 
 from .config import settings
 
@@ -18,7 +14,12 @@ from .config import settings
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
 
-def _credentials() -> Credentials:
+def _credentials():
+    # Lazy imports (avoid ModuleNotFoundError during API startup)
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
     secrets_path = Path(settings.youtube_client_secrets_path)
     if not secrets_path.exists():
         raise FileNotFoundError(
@@ -26,7 +27,7 @@ def _credentials() -> Credentials:
         )
 
     token_path = Path("token.json")
-    creds: Credentials | None = None
+    creds = None  # Credentials | None
     if token_path.exists():
         creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
 
@@ -48,19 +49,27 @@ def _upload(
     tags: list[str],
     thumbnail_path: str | None,
 ) -> dict[str, str]:
+    # Lazy imports (avoid ModuleNotFoundError during API startup)
+    from googleapiclient.discovery import build
+    from googleapiclient.errors import HttpError
+    from googleapiclient.http import MediaFileUpload
+
     youtube = build("youtube", "v3", credentials=_credentials())
     safe_title = title[:90]
     description = f"{description.rstrip()}\n\n#Shorts"
+    category_id = getattr(settings, "youtube_category_id", "22") or "22"
+    made_for_kids = bool(getattr(settings, "made_for_kids", False))
+
     body = {
         "snippet": {
             "title": safe_title,
             "description": description[:5000],
             "tags": tags,
-            "categoryId": "22",
+            "categoryId": str(category_id)[:30],
         },
         "status": {
             "privacyStatus": settings.privacy_status,
-            "selfDeclaredMadeForKids": False,
+            "selfDeclaredMadeForKids": made_for_kids,
         },
     }
     try:

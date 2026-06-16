@@ -18,6 +18,8 @@ export type ClipResult = {
   upload_status?: string;
   youtube_url?: string;
   error?: string;
+  language?: string;
+  detected_language?: string;
   moment_data: ClipMoment;
 };
 
@@ -35,6 +37,7 @@ export type Job = {
   url: string;
   status: string;
   message?: string;
+  language?: string;
   created_at: string;
   updated_at: string;
   result?: {

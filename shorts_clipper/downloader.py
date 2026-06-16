@@ -38,7 +38,10 @@ def validate_youtube_url(url: str) -> bool:
     if parsed.scheme not in {"http", "https"}:
         return False
 
-    host = parsed.netloc.lower()
+    host = parsed.hostname.lower() if parsed.hostname else ""
+    if host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.startswith("192.168.") or host.startswith("10."):
+        return False
+        
     if host not in VALID_YOUTUBE_HOSTS:
         return False
 

@@ -25,8 +25,8 @@ export function LandingPage({ onEnter }: { onEnter: () => void }) {
       <section className="relative z-10 mx-auto flex min-h-screen w-full max-w-7xl flex-col px-6 py-6">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-3 text-lg font-black">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-cyan to-purple shadow-cyan">
-              <Sparkles className="h-5 w-5" />
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan to-purple overflow-hidden">
+              <img src="/logo.png" alt="Logo" className="h-full w-full object-cover" />
             </span>
             AI Shorts Clipper
           </div>

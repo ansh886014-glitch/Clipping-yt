@@ -3,7 +3,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AI Shorts Clipper",
-  description: "Turn any video into viral Shorts automatically with AI agents."
+  description: "AI-powered vertical video shorts creator",
+  icons: {
+    icon: "/favicon.ico",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -1,8 +1,8 @@
 import type { Job } from "@/lib/types";
 
-const LOCAL_API_URL = "http://127.0.0.1:8000";
-const DEFAULT_API_URL = normalizeApiUrl(process.env.NEXT_PUBLIC_API_URL ?? LOCAL_API_URL);
-const DEFAULT_WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
+const LOCAL_API_URL = "https://ansh9891-ai-shorts-clipper-api.hf.space";
+const DEFAULT_API_URL = normalizeApiUrl(process.env.NEXT_PUBLIC_API_URL || LOCAL_API_URL);
+const DEFAULT_WS_URL = process.env.NEXT_PUBLIC_WS_URL || "";
 
 function normalizeApiUrl(url: string) {
   return url.trim().replace(/\/+$/, "").replace(/\/api$/, "");
@@ -10,7 +10,10 @@ function normalizeApiUrl(url: string) {
 
 export function getApiUrl() {
   if (typeof window !== "undefined") {
-    return normalizeApiUrl(window.localStorage.getItem("ai-shorts-api-url") || DEFAULT_API_URL);
+    const stored = window.localStorage.getItem("ai-shorts-api-url");
+    if (stored && !stored.includes("127.0.0.1") && !stored.includes("localhost")) {
+      return normalizeApiUrl(stored);
+    }
   }
   return DEFAULT_API_URL;
 }
@@ -40,7 +43,10 @@ export async function fetchHealth(): Promise<boolean> {
   try {
     const apiUrl = getApiUrl();
     if (!apiUrl) return false;
-    const response = await fetch(`${apiUrl}/api/health`, { cache: "no-store" });
+    const response = await fetch(`${apiUrl}/api/health`, { 
+      cache: "no-store",
+      headers: { "X-API-Key": process.env.NEXT_PUBLIC_API_KEY || "supersecret123" }
+    });
     return response.ok;
   } catch {
     return false;
@@ -51,7 +57,10 @@ export async function fetchJobs(): Promise<Job[]> {
   try {
     const apiUrl = getApiUrl();
     if (!apiUrl) return [];
-    const response = await fetch(`${apiUrl}/api/jobs`, { cache: "no-store" });
+    const response = await fetch(`${apiUrl}/api/jobs`, { 
+      cache: "no-store",
+      headers: { "X-API-Key": process.env.NEXT_PUBLIC_API_KEY || "supersecret123" }
+    });
     if (!response.ok) return [];
     const data = await response.json();
     return data.jobs ?? [];
@@ -60,14 +69,17 @@ export async function fetchJobs(): Promise<Job[]> {
   }
 }
 
-export async function createJob(url: string, hasRights: boolean): Promise<{ job_id?: number; error?: string }> {
+export async function createJob(url: string, hasRights: boolean, language: string = ""): Promise<{ job_id?: number; error?: string }> {
   try {
     const apiUrl = getApiUrl();
     if (!apiUrl) return { error: "Backend URL is not configured." };
     const response = await fetch(`${apiUrl}/api/process`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, hasRights })
+      headers: { 
+        "Content-Type": "application/json",
+        "X-API-Key": process.env.NEXT_PUBLIC_API_KEY || "supersecret123"
+      },
+      body: JSON.stringify({ url, hasRights, language })
     });
     const data = await response.json();
     if (!response.ok) {
@@ -81,4 +93,17 @@ export async function createJob(url: string, hasRights: boolean): Promise<{ job_
 
 export function jobSocketUrl(jobId: number) {
   return `${getWsUrl()}/ws/jobs/${jobId}`;
+}
+
+export async function fetchLanguages(apiUrl: string): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(`${apiUrl}/api/languages`, {
+      headers: { "X-API-Key": process.env.NEXT_PUBLIC_API_KEY || "supersecret123" }
+    });
+    if (!res.ok) return { "": "Auto-detect", "en": "English", "hi": "Hindi", "es": "Spanish" };
+    const data = await res.json();
+    return data.languages || {};
+  } catch {
+    return { "": "Auto-detect", "en": "English", "hi": "Hindi", "es": "Spanish" };
+  }
 }

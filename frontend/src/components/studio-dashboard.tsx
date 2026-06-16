@@ -283,7 +283,7 @@ export function StudioDashboard() {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        <Button size="sm" variant="secondary">
+                        <Button variant="secondary">
                           <Download className="h-3 w-3 mr-1" /> Download
                         </Button>
                       </a>

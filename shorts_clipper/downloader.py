@@ -101,9 +101,18 @@ async def download_video(url: str, output_dir: str, progress_cb: ProgressCallbac
             ],
         }
 
-        # Check for cookies.txt
+        # Check for cookies from environment or file
+        import os
+        cookies_env = os.environ.get("YOUTUBE_COOKIES")
         cookies_path = Path("cookies.txt")
-        if cookies_path.exists():
+        
+        if cookies_env:
+            # Write env var to a temporary file for yt-dlp to use
+            import tempfile
+            temp_cookie_path = Path(tempfile.gettempdir()) / "youtube_cookies.txt"
+            temp_cookie_path.write_text(cookies_env)
+            ydl_opts["cookiefile"] = str(temp_cookie_path.absolute())
+        elif cookies_path.exists():
             ydl_opts["cookiefile"] = str(cookies_path.absolute())
         else:
             # Fallback player bypasses

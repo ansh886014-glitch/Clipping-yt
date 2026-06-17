@@ -80,21 +80,15 @@ async def download_video(url: str, output_dir: str, progress_cb: ProgressCallbac
             "outtmpl": str(output_path / "%(id)s.%(ext)s"),
             "merge_output_format": "mp4",
             "noplaylist": True,
+            "ffmpeg_location": ".",
             "quiet": True,
             "no_warnings": True,
             "writeautomaticsub": False,
             "writesubtitles": False,
             "keepvideo": True,
             "progress_hooks": [hook],
-            # Bypass bot detection
-            "extractor_args": {
-                "youtube": {
-                    "player_client": ["web", "android"],
-                    "player_skip": ["webpage", "config"],
-                }
-            },
             "http_headers": {
-                "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             },
             "socket_timeout": 30,
             "retries": 3,
@@ -106,6 +100,20 @@ async def download_video(url: str, output_dir: str, progress_cb: ProgressCallbac
                 }
             ],
         }
+
+        # Check for cookies.txt
+        cookies_path = Path("cookies.txt")
+        if cookies_path.exists():
+            ydl_opts["cookiefile"] = str(cookies_path.absolute())
+        else:
+            # Fallback player bypasses
+            ydl_opts["extractor_args"] = {
+                "youtube": {
+                    "player_client": ["web", "ios", "mweb"],
+                    "player_skip": ["webpage", "config"],
+                }
+            }
+
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
